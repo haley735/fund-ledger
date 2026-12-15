@@ -14,15 +14,67 @@ npm test       # all unit tests (server + client)
 Or run them separately: `cd server && npm start` and `cd client && npm run dev`.
 The API creates `server/data/db.json` from `seed.json` on first run; `cd server && npm run reset` restores the dummy data.
 
-## Rules
+## Data model and invariants
 
-- Each fund has 100 units. Investors and funds are many-to-many.
-- Investors come from `server/data/seed.json`; there's no screen to add or edit them yet.
-- Trades are whole units only; you can't buy more than is unallocated or sell more than you hold.
-- Trading locks `LOCKOUT_HOURS` (default 48, env-overridable) before a fund's payout deadline. The lock is judged
-  at **submission time**: a trade queued while trading was open is processed even if the lockout starts while it waits.
-- Every trade runs read → validate → write inside one mutex (`server/store.js`), so concurrent trades
-  are serialized and can't oversell or lose updates. Writes are atomic (temp file + rename).
+### Data model
+
+The whole ledger is one JSON document (`server/data/db.json`):
+
+| Part | Shape | Role |
+|---|---|---|
+| `funds` | `{ id, name, totalUnits: 100, payoutDeadline }` | What can be owned |
+| `investors` | `{ id, name }` | Who can own it (from `seed.json`; no screen to add or edit them yet) |
+| `holdings` | `{ [fundId]: { [investorId]: units } }` | **The source of truth for ownership** |
+| `transactions` | `{ id, fundId, investorId, type, units, status, submittedAt, startedAt, closedAt, error? }` | Audit trail of every closed trade attempt |
+
+Ownership is a **snapshot of whole units**, not replayed from history. Derived on read, never stored:
+Bank (unallocated) units = 100 − units held; ownership % = units ÷ 100; the majority holder; each investor's portfolio.
+Open (pending/processing) transactions live only in server memory until they close.
+
+### Invariants (always hold)
+
+**Ownership**
+1. Every fund has exactly 100 units, set at creation and not editable.
+2. Units held in a fund never total more than 100, so the Bank's share is never negative.
+3. Every holding is a whole number ≥ 1. Selling to 0 removes the entry rather than storing a zero.
+4. Every holding refers to an existing fund and investor (trades check both; a fund can't be deleted while held;
+   investors can't be deleted).
+
+**Trades**
+
+5. Only valid trades apply: whole units, buy or sell, never buy more than unallocated, never sell more than held.
+6. A trade submitted inside the lockout window (`LOCKOUT_HOURS` before the payout deadline) is rejected; one
+   submitted before the window opened is honoured even if processed after.
+7. Every write (trades and fund create/edit/delete) goes through one lock in submission order, and reads, checks
+   and writes the whole file as one step: no overselling, no lost updates.
+8. Status only moves forward: `pending` → `processing` → `completed` | `rejected` | `failed`. A closed
+   transaction is never changed; a rejected one keeps its reason; a `failed` one changed nothing.
+9. Timestamps are ordered: `submittedAt` ≤ `startedAt` ≤ `closedAt`, and a trade gets the lock only after the
+   one ahead of it has closed.
+
+**Funds**
+
+10. Fund names are unique, ignoring case.
+11. A fund can be deleted only if it has no transactions (any status) and no holdings.
+12. Fund ids are never reused, so history can't point at the wrong fund.
+
+**Storage**
+
+13. A write never leaves a half-written ledger: it goes to a temp file that is atomically renamed into place.
+
+All of these are covered by unit tests (1–12) or concurrency tests (7, 9, 13), except the `failed` path in 8,
+which isn't tested yet.
+
+### Not guaranteed (by design, or not yet)
+
+- **History doesn't reproduce holdings.** The seed data starts with holdings that have no transactions behind
+  them, so replaying the log won't rebuild current ownership.
+- **Rejected transactions can carry ids that don't exist** (e.g. a mistyped fund id sent to the API).
+  Completed transactions always point at real records.
+- **Open transactions don't survive a restart** (they are kept in memory).
+- **One server process only.** The lock is in-process; a second server, or hand-editing `db.json`, bypasses
+  every rule above.
+- **Units, not money.** There's no price per unit, so every unit counts the same.
 
 ## Detail pages
 
