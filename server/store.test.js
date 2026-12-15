@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createStore } from './store.js';
 
@@ -16,7 +16,7 @@ async function freshStore(opts) {
     holdings: {},
     transactions: [],
   }));
-  return createStore(file, opts);
+  return Object.assign(createStore(file, opts), { file });
 }
 const submit = (store, investorId, type, units) => store.submit({ fundId: 'f1', investorId, type, units }, NOW);
 
@@ -116,4 +116,32 @@ test('a trade queued before the lockout is honoured even if processed after it s
   const lateTxn = await late.done;
   assert.equal(lateTxn.status, 'rejected');
   assert.match(lateTxn.error, /locked/);
+});
+
+test('a trade whose save fails is marked failed, changes nothing, and does not block the queue', async (t) => {
+  const store = await freshStore();
+  await submit(store, 'a', 'buy', 10).done;
+  const before = await readFile(store.file, 'utf8');
+  const logged = t.mock.method(console, 'error', () => {}); // the store logs the I/O error; keep test output clean
+
+  await chmod(dirname(store.file), 0o555); // read-only folder: the temp-file write fails
+  let failed;
+  try {
+    failed = await submit(store, 'a', 'buy', 5).done;
+  } finally {
+    await chmod(dirname(store.file), 0o755);
+  }
+
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.error, 'Internal error'); // no internal detail leaks to the client
+  assert.equal(logged.mock.callCount(), 1);
+  assert.equal(await readFile(store.file, 'utf8'), before, 'ledger file untouched');
+
+  const s = await store.state();
+  assert.deepEqual(s.holdings.f1, { a: 10 }, 'holdings unchanged');
+  assert.deepEqual(s.transactions.map((x) => x.status), ['completed', 'failed'], 'failed trade still visible');
+
+  // the lock was released: the next trade goes through normally
+  assert.equal((await submit(store, 'a', 'buy', 1).done).status, 'completed');
+  assert.deepEqual((await store.state()).holdings.f1, { a: 11 });
 });

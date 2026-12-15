@@ -62,8 +62,8 @@ Open (pending/processing) transactions live only in server memory until they clo
 
 13. A write never leaves a half-written ledger: it goes to a temp file that is atomically renamed into place.
 
-All of these are covered by unit tests (1–12) or concurrency tests (7, 9, 13), except the `failed` path in 8,
-which isn't tested yet.
+All of these are covered by unit tests (1–12) or concurrency tests (7, 9, 13). The `failed` path in 8 is tested
+by making the ledger folder read-only mid-trade.
 
 ### Not guaranteed (by design, or not yet)
 
