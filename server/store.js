@@ -1,6 +1,6 @@
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { applyTrade, TradeError } from './ledger.js';
+import { addFund, applyTrade, LedgerError } from './ledger.js';
 
 // JSON-file store with a transaction lifecycle:
 //   pending    – accepted, waiting for the lock
@@ -49,7 +49,7 @@ export function createStore(file, { processingMs = 0 } = {}) {
         next = applyTrade(next, txn, now ?? new Date());
         txn.status = 'completed';
       } catch (e) {
-        if (!(e instanceof TradeError)) throw e;
+        if (!(e instanceof LedgerError)) throw e;
         txn.status = 'rejected';
         txn.error = e.message;
       }
@@ -68,5 +68,13 @@ export function createStore(file, { processingMs = 0 } = {}) {
     return { txn, done };
   }
 
-  return { state, submit };
+  // New funds are written under the same lock as trades, so neither can overwrite the other.
+  const createFund = (input, now) =>
+    withLock(async () => {
+      const next = addFund(await load(), input, now ?? new Date());
+      await save(next);
+      return next.funds.at(-1);
+    });
+
+  return { state, submit, createFund };
 }

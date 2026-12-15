@@ -64,3 +64,17 @@ test('a rejected trade is recorded with its reason and does not block later trad
   assert.equal((await submit(store, 'a', 'buy', 1).done).status, 'completed');
   assert.equal((await store.state()).holdings.f1.a, 1);
 });
+
+test('new funds are saved under the lock alongside trades, and are tradeable', async () => {
+  const store = await freshStore();
+  const trade = submit(store, 'a', 'buy', 10);
+  const fund = await store.createFund({ name: 'Second', payoutDeadline: '2030-01-01T00:00:00Z' }, NOW);
+  await trade.done;
+  assert.equal(fund.id, 'f2');
+  const buy = await store.submit({ fundId: 'f2', investorId: 'b', type: 'buy', units: 5 }, NOW).done;
+  assert.equal(buy.status, 'completed');
+  const s = await store.state();
+  assert.deepEqual(s.funds.map((f) => f.name), ['F', 'Second']);
+  assert.deepEqual(s.holdings, { f1: { a: 10 }, f2: { b: 5 } });
+  await assert.rejects(store.createFund({ name: 'second', payoutDeadline: '2030-01-01T00:00:00Z' }, NOW), /already exists/);
+});

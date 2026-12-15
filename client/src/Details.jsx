@@ -34,6 +34,33 @@ function Pie({ slices, label }) {
   )
 }
 
+const byId = (list, id) => list.find((x) => x.id === id) ?? { id, name: id }
+
+// Newest first. Includes open (pending/processing) transactions, so it updates live as they close.
+export function Transactions({ state, transactions }) {
+  if (transactions.length === 0) return <p>No transactions yet.</p>
+  return (
+    <table>
+      <thead><tr><th>Submitted</th><th>Investor</th><th>Fund</th><th>Action</th><th>Units</th><th>Status</th></tr></thead>
+      <tbody>
+        {[...transactions].reverse().map((t) => (
+          <tr key={t.id}>
+            <td>{new Date(t.submittedAt).toLocaleString()}</td>
+            <td><InvestorLink investor={byId(state.investors, t.investorId)} /></td>
+            <td><FundLink fund={byId(state.funds, t.fundId)} /></td>
+            <td>{t.type}</td>
+            <td>{t.units}</td>
+            <td>
+              <span className={`status ${t.status}`}>{t.status}</span>
+              {t.error && <div className="error"><small>{t.error}</small></div>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 const NotFound = ({ what }) => <p>{what} not found. <a href="#/">Back to all funds</a></p>
 
 export function FundPage({ state, id }) {
@@ -113,6 +140,8 @@ export function InvestorPage({ state, id }) {
           </table>
         </div>
       )}
+      <h3>Transactions</h3>
+      <Transactions state={state} transactions={state.transactions.filter((t) => t.investorId === investor.id)} />
     </>
   )
 }

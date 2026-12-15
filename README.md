@@ -27,7 +27,14 @@ The API creates `server/data/db.json` from `seed.json` on first run; `cd server 
 Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`), and the pages link to each other.
 
 - **Fund page:** the majority holder, plus a pie and table of every investor's stake and the Bank's unallocated units.
-- **Investor page:** every fund where they are the majority holder, plus a pie and table of their units by fund.
+- **Investor page:** every fund where they are the majority holder, a pie and table of their units by fund,
+  and their full transaction history (completed, rejected and still-open), read from the ledger file.
+
+## Creating a fund
+
+Use **New fund** on the home page (or `POST /api/funds` with `{ name, payoutDeadline }`). Every fund gets 100 units,
+all unallocated (held by the Bank). Names must be unique, and the payout deadline must be more than `LOCKOUT_HOURS`
+away, or the fund would open already locked. Fund creation is saved under the same lock as trades.
 
 **Majority holder** = the single investor with the most units in a fund (even under 50%). Unallocated units
 sit with the **Bank**, so the Bank is the majority holder when investors tie for the top or when more units
@@ -45,9 +52,9 @@ Open transactions are kept in memory, so a server restart drops any that haven't
 
 ## Layout
 
-- `server/ledger.js` – pure trade rules (unit-tested)
+- `server/ledger.js` – pure trade and new-fund rules (unit-tested)
 - `server/store.js` – JSON file store + mutex (concurrency-tested)
 - `client/src/ownership.js` – majority holder and stake breakdowns (unit-tested)
 - `client/src/Details.jsx` – fund and investor pages, pie chart
-- `server/server.js` – `GET /api/state`, `POST /api/trades`
+- `server/server.js` – `GET /api/state`, `POST /api/trades`, `POST /api/funds`
 - `client/src/App.jsx` – the UI

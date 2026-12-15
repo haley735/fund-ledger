@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyTrade, isLockedOut, unitsAvailable, TradeError } from './ledger.js';
+import { addFund, applyTrade, isLockedOut, unitsAvailable, LedgerError } from './ledger.js';
 
 const NOW = new Date('2027-01-01T00:00:00Z');
 const state = () => ({
@@ -26,7 +26,7 @@ test('one investor can hold many funds, one fund many investors', () => {
 
 test('cannot buy more than the 100-unit allotment', () => {
   assert.equal(unitsAvailable(state(), state().funds[0]), 70);
-  assert.throws(() => trade(state(), { type: 'buy', units: 71 }), TradeError);
+  assert.throws(() => trade(state(), { type: 'buy', units: 71 }), LedgerError);
   assert.equal(trade(state(), { type: 'buy', units: 70 }).holdings.f1.a, 100);
 });
 
@@ -36,20 +36,20 @@ test('sell removes units; selling everything clears the holding', () => {
 });
 
 test('cannot sell more than held', () => {
-  assert.throws(() => trade(state(), { type: 'sell', units: 31 }), TradeError);
-  assert.throws(() => trade(state(), { type: 'sell', units: 1, investorId: 'b' }), TradeError);
+  assert.throws(() => trade(state(), { type: 'sell', units: 31 }), LedgerError);
+  assert.throws(() => trade(state(), { type: 'sell', units: 1, investorId: 'b' }), LedgerError);
 });
 
 test('only whole, positive units', () => {
   for (const units of [0, -1, 1.5, '5', NaN]) {
-    assert.throws(() => trade(state(), { type: 'buy', units }), TradeError, `units=${units}`);
+    assert.throws(() => trade(state(), { type: 'buy', units }), LedgerError, `units=${units}`);
   }
 });
 
 test('rejects unknown fund, investor, or type', () => {
-  assert.throws(() => trade(state(), { type: 'buy', units: 1, fundId: 'x' }), TradeError);
-  assert.throws(() => trade(state(), { type: 'buy', units: 1, investorId: 'x' }), TradeError);
-  assert.throws(() => trade(state(), { type: 'gift', units: 1 }), TradeError);
+  assert.throws(() => trade(state(), { type: 'buy', units: 1, fundId: 'x' }), LedgerError);
+  assert.throws(() => trade(state(), { type: 'buy', units: 1, investorId: 'x' }), LedgerError);
+  assert.throws(() => trade(state(), { type: 'gift', units: 1 }), LedgerError);
 });
 
 test('trading locks inside the window before payout deadline', () => {
@@ -66,4 +66,33 @@ test('does not mutate the input state', () => {
   const s = state();
   trade(s, { type: 'buy', units: 5 });
   assert.deepEqual(s, state());
+});
+
+const newFund = (s, input) => addFund(s, { name: 'New Fund', payoutDeadline: '2027-06-01T00:00:00Z', ...input }, NOW, 48);
+
+test('addFund creates a 100-unit fund with nothing allocated', () => {
+  const next = newFund(state(), { name: '  New Fund  ' });
+  const fund = next.funds.at(-1);
+  assert.deepEqual(fund, { id: 'f3', name: 'New Fund', totalUnits: 100, payoutDeadline: '2027-06-01T00:00:00.000Z' });
+  assert.equal(unitsAvailable(next, fund), 100);
+  assert.equal(state().funds.length, 2, 'input state not mutated');
+});
+
+test('addFund ids never collide', () => {
+  const s = state();
+  s.funds[1].id = 'f3';
+  assert.equal(newFund(s).funds.at(-1).id, 'f4');
+});
+
+test('addFund rejects missing or duplicate names', () => {
+  for (const name of ['', '   ', undefined, 42]) assert.throws(() => newFund(state(), { name }), /name is required/);
+  assert.throws(() => newFund(state(), { name: 'open' }), /already exists/);
+});
+
+test('addFund rejects bad deadlines and deadlines inside the lockout window', () => {
+  for (const payoutDeadline of ['not a date', undefined, 123]) {
+    assert.throws(() => newFund(state(), { payoutDeadline }), /valid date/);
+  }
+  assert.throws(() => newFund(state(), { payoutDeadline: '2026-12-01T00:00:00Z' }), /more than 48h away/); // past
+  assert.throws(() => newFund(state(), { payoutDeadline: '2027-01-02T00:00:00Z' }), /more than 48h away/); // 24h away
 });
