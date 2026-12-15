@@ -4,7 +4,7 @@ import { addFund, applyTrade, deleteFund, updateFund, LedgerError } from './ledg
 
 // JSON-file store with a transaction lifecycle:
 //   pending    – accepted, waiting for the lock
-//   processing – holds the lock: read -> validate -> write
+//   processing – holds the lock: read -> validate -> write (`startedAt` = when it got the lock)
 //   completed | rejected – closed and written to the ledger file (rejected keeps its reason)
 // Only one transaction is ever processing, so trades can't oversell or lose updates.
 export function createStore(file, { processingMs = 0 } = {}) {
@@ -45,6 +45,7 @@ export function createStore(file, { processingMs = 0 } = {}) {
 
     const done = withLock(async () => {
       txn.status = 'processing';
+      txn.startedAt = new Date().toISOString();
       await sleep(processingMs); // simulated settlement time, so the lock is visible in the UI
       let next = await load();
       try {

@@ -32,8 +32,9 @@ test('concurrent buys cannot oversell: the lock serializes them', async () => {
 
 test('lifecycle: pending -> processing -> completed, second trade waits for the lock', async () => {
   const store = await freshStore({ processingMs: 80 });
-  const first = submit(store, 'a', 'buy', 1);
-  const second = submit(store, 'b', 'buy', 1);
+  // real clock (no fixed `now`), so the lifecycle timestamps are comparable
+  const first = store.submit({ fundId: 'f1', investorId: 'a', type: 'buy', units: 1 });
+  const second = store.submit({ fundId: 'f1', investorId: 'b', type: 'buy', units: 1 });
   assert.equal(first.txn.status, 'pending');
 
   await sleep(20);
@@ -42,7 +43,9 @@ test('lifecycle: pending -> processing -> completed, second trade waits for the 
   await second.done;
   const closed = (await store.state()).transactions;
   assert.deepEqual(closed.map((t) => t.status), ['completed', 'completed']);
-  assert.ok(closed.every((t) => t.submittedAt && t.closedAt));
+  // timestamps are in lifecycle order, and the second trade waited for the first to release the lock
+  for (const t of closed) assert.ok(t.submittedAt <= t.startedAt && t.startedAt <= t.closedAt);
+  assert.ok(closed[1].startedAt >= closed[0].closedAt);
 });
 
 test('many concurrent trades all close, none lost', async () => {

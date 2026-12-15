@@ -31,6 +31,18 @@ Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`),
 - **Investor page:** every fund where they are the majority holder, a pie and table of their units by fund,
   and their full transaction history (completed, rejected and still-open), read from the ledger file.
 
+## Transactions page
+
+**Transactions** (`#/transactions`, in the header) is where trades are submitted and tracked.
+
+- **New trade** form; the trade appears as `pending` and updates live as it moves through the queue.
+- **Filters** by status, fund, investor and buy/sell. They live in the URL (`#/transactions?fund=f2&status=rejected`),
+  so fund and investor pages link straight to their own transactions.
+- **Detail view** (`#/transaction/:id`, click a row's time): submitted → got the lock → closed, with how long it
+  waited for the lock and how long processing took (`startedAt` is recorded when a trade gets the lock).
+
+The home page shows the 5 most recent transactions.
+
 ## Managing funds
 
 **Manage funds** (`#/manage`, linked from the header and every fund page) is where funds are created, edited and deleted.
@@ -63,5 +75,7 @@ Open transactions are kept in memory, so a server restart drops any that haven't
 - `client/src/ownership.js` – majority holder and stake breakdowns (unit-tested)
 - `client/src/Details.jsx` – fund and investor pages, pie chart
 - `client/src/Manage.jsx` – fund management page
+- `client/src/TransactionsPage.jsx` – transactions page, trade form, transaction detail
+- `client/src/transactions.js` – transaction filters and queue timings (unit-tested)
 - `server/server.js` – `GET /api/state`, `POST /api/trades`, `POST/PATCH/DELETE /api/funds`
 - `client/src/App.jsx` – the UI

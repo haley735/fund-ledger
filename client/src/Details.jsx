@@ -45,7 +45,7 @@ export function Transactions({ state, transactions }) {
       <tbody>
         {[...transactions].reverse().map((t) => (
           <tr key={t.id}>
-            <td>{new Date(t.submittedAt).toLocaleString()}</td>
+            <td><a href={`#/transaction/${t.id}`}>{new Date(t.submittedAt).toLocaleString()}</a></td>
             <td><InvestorLink investor={byId(state.investors, t.investorId)} /></td>
             <td>{state.funds.some((f) => f.id === t.fundId) ? <FundLink fund={byId(state.funds, t.fundId)} /> : <em>Deleted fund</em>}</td>
             <td>{t.type}</td>
@@ -75,7 +75,7 @@ export function FundPage({ state, id }) {
   return (
     <>
       <h2>{fund.name}</h2>
-      <p>{fund.totalUnits} units · payout deadline {new Date(fund.payoutDeadline).toLocaleString()} · <a href="#/manage">Edit settings</a></p>
+      <p>{fund.totalUnits} units · payout deadline {new Date(fund.payoutDeadline).toLocaleString()} · <a href={`#/transactions?fund=${fund.id}`}>Transactions</a> · <a href="#/manage">Edit settings</a></p>
       <p className="callout">
         {majority
           ? <>Majority stake: <InvestorLink investor={majority.investor} /> owns {pct(majority.share)}</>
@@ -140,7 +140,7 @@ export function InvestorPage({ state, id }) {
           </table>
         </div>
       )}
-      <h3>Transactions</h3>
+      <h3>Transactions <small>(<a href={`#/transactions?investor=${investor.id}`}>filter and trade</a>)</small></h3>
       <Transactions state={state} transactions={state.transactions.filter((t) => t.investorId === investor.id)} />
     </>
   )

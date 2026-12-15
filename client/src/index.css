@@ -26,3 +26,12 @@ header { display: flex; justify-content: space-between; align-items: baseline; f
 .card p { margin: .5rem 0 0; }
 button.danger { color: #b00020; }
 button.danger:disabled { color: GrayText; }
+.filters { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; }
+.facts dt { color: #666; }
+.facts dd { margin: 0; }
+.lifecycle { list-style: none; padding: 0; border-left: 2px solid #ddd; margin-left: .4rem; }
+.lifecycle li { position: relative; padding: .2rem 0 .8rem 1.2rem; }
+.lifecycle li::before { content: ''; position: absolute; left: -7px; top: .45rem; width: 12px; height: 12px; border-radius: 50%; background: #ddd; }
+.lifecycle li.done::before { background: #257de0; }
+.lifecycle li.todo { color: #666; }
