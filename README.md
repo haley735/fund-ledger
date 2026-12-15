@@ -17,6 +17,7 @@ The API creates `server/data/db.json` from `seed.json` on first run; `cd server 
 ## Rules
 
 - Each fund has 100 units. Investors and funds are many-to-many.
+- Investors come from `server/data/seed.json`; there's no screen to add or edit them yet.
 - Trades are whole units only; you can't buy more than is unallocated or sell more than you hold.
 - Trading locks `LOCKOUT_HOURS` (default 48, env-overridable) before a fund's payout deadline. The lock is judged
   at **submission time**: a trade queued while trading was open is processed even if the lockout starts while it waits.
@@ -30,6 +31,10 @@ Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`),
 - **Fund page:** the majority holder, plus a pie and table of every investor's stake and the Bank's unallocated units.
 - **Investor page:** every fund where they are the majority holder, a pie and table of their units by fund,
   and their full transaction history (completed, rejected and still-open), read from the ledger file.
+
+**Majority holder** = the single investor with the most units in a fund (even under 50%). Unallocated units
+sit with the **Bank**, so the Bank is the majority holder when investors tie for the top or when more units
+are unallocated than any investor holds. Logic: `client/src/ownership.js`.
 
 ## Transactions page
 
@@ -64,18 +69,24 @@ All of them are written under the same lock as trades.
 
 `pending` (waiting for the lock) → `processing` (holds the lock) → `completed` or `rejected` (with the reason)
 
+If saving fails unexpectedly (e.g. the ledger file can't be written), the trade is marked `failed` and nothing is saved.
+
 Closed transactions are written to the ledger file; the UI polls `GET /api/state` until every open one closes.
 `PROCESSING_MS` (default 1500) adds simulated settlement time so you can watch trades queue behind the lock.
 Open transactions are kept in memory, so a server restart drops any that haven't closed yet.
 
 ## Layout
 
-- `server/ledger.js` – pure trade and fund create/edit/delete rules (unit-tested)
-- `server/store.js` – JSON file store + mutex (concurrency-tested)
-- `client/src/ownership.js` – majority holder and stake breakdowns (unit-tested)
-- `client/src/Details.jsx` – fund and investor pages, pie chart
-- `client/src/Manage.jsx` – fund management page
-- `client/src/TransactionsPage.jsx` – transactions page, trade form, transaction detail
-- `client/src/transactions.js` – transaction filters and queue timings (unit-tested)
+Server:
 - `server/server.js` – `GET /api/state`, `POST /api/trades`, `POST/PATCH/DELETE /api/funds`
-- `client/src/App.jsx` – the UI
+- `server/ledger.js` – pure trade and fund create/edit/delete rules (unit-tested)
+- `server/store.js` – JSON file store, mutex and transaction lifecycle (concurrency-tested)
+- `server/data/seed.json` – dummy data; `db.json` is the live copy (gitignored)
+
+Client:
+- `client/src/App.jsx` – page routing (`#/...`) and the Overview page
+- `client/src/Details.jsx` – fund and investor pages, pie chart, shared transactions table
+- `client/src/TransactionsPage.jsx` – transactions page, trade form, transaction detail
+- `client/src/Manage.jsx` – fund management page
+- `client/src/ownership.js` – majority holder and stake breakdowns (unit-tested)
+- `client/src/transactions.js` – transaction filters and queue timings (unit-tested)
