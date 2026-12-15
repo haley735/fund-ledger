@@ -4,12 +4,15 @@ Local-only fund ownership ledger. React (Vite) frontend, Node backend, JSON-file
 
 ## Run
 
+First time only: `cd client && npm install`.
+
 ```bash
-cd server && npm start          # API on :3001 (creates data/db.json from seed.json on first run)
-cd client && npm install && npm run dev   # UI on :5173, proxies /api to :3001
+npm run dev    # from the repo root: API on :3001 + UI on http://localhost:5173. Ctrl+C stops both.
+npm test       # unit tests
 ```
 
-`cd server && npm test` runs the unit tests. `npm run reset` restores the dummy data.
+Or run them separately: `cd server && npm start` and `cd client && npm run dev`.
+The API creates `server/data/db.json` from `seed.json` on first run; `cd server && npm run reset` restores the dummy data.
 
 ## Rules
 
