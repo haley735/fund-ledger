@@ -1,0 +1,19 @@
+{
+  "funds": [
+    { "id": "f1", "name": "Growth Fund I", "totalUnits": 100, "payoutDeadline": "2027-06-30T17:00:00Z" },
+    { "id": "f2", "name": "Income Fund II", "totalUnits": 100, "payoutDeadline": "2027-03-31T17:00:00Z" },
+    { "id": "f3", "name": "Real Estate Fund III", "totalUnits": 100, "payoutDeadline": "2026-12-16T17:00:00Z" }
+  ],
+  "investors": [
+    { "id": "i1", "name": "Alice Chen" },
+    { "id": "i2", "name": "Ben Ortiz" },
+    { "id": "i3", "name": "Cara Singh" },
+    { "id": "i4", "name": "Dev Patel" }
+  ],
+  "holdings": {
+    "f1": { "i1": 40, "i2": 25 },
+    "f2": { "i2": 10, "i3": 50 },
+    "f3": { "i1": 30, "i4": 70 }
+  },
+  "transactions": []
+}

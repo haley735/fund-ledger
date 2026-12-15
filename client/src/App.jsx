@@ -1,0 +1,121 @@
+import { useEffect, useState } from 'react'
+
+const isLocked = (fund, hours) => Date.now() >= new Date(fund.payoutDeadline) - hours * 3600_000
+const held = (state, fundId) => Object.values(state.holdings[fundId] ?? {}).reduce((a, b) => a + b, 0)
+
+export default function App() {
+  const [state, setState] = useState(null)
+  const [form, setForm] = useState({ investorId: 'i1', fundId: 'f1', type: 'buy', units: 1 })
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState(null)
+
+  useEffect(() => {
+    fetch('/api/state').then((r) => r.json()).then(setState)
+  }, [])
+
+  async function submit(e) {
+    e.preventDefault()
+    setPending(true) // UI side of the lock: no second submit until the server finishes this one
+    setMessage(null)
+    try {
+      const res = await fetch('/api/trades', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...form, units: Number(form.units) }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error)
+      setState(body)
+      setMessage({ ok: true, text: `${form.type === 'buy' ? 'Bought' : 'Sold'} ${form.units} units` })
+    } catch (err) {
+      setMessage({ ok: false, text: err.message })
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (!state) return <p>Loading…</p>
+  const name = (list, id) => list.find((x) => x.id === id)?.name ?? id
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+
+  return (
+    <main>
+      <h1>Fund Ownership Ledger</h1>
+
+      <h2>Funds</h2>
+      <table>
+        <thead><tr><th>Fund</th><th>Payout deadline</th><th>Units held / total</th><th>Available</th><th>Trading</th></tr></thead>
+        <tbody>
+          {state.funds.map((f) => (
+            <tr key={f.id}>
+              <td>{f.name}</td>
+              <td>{new Date(f.payoutDeadline).toLocaleString()}</td>
+              <td>{held(state, f.id)} / {f.totalUnits}</td>
+              <td>{f.totalUnits - held(state, f.id)}</td>
+              <td>{isLocked(f, state.lockoutHours) ? <span className="locked">Locked</span> : 'Open'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Trade</h2>
+      <form onSubmit={submit}>
+        <label>Investor
+          <select value={form.investorId} onChange={set('investorId')}>
+            {state.investors.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+          </select>
+        </label>
+        <label>Fund
+          <select value={form.fundId} onChange={set('fundId')}>
+            {state.funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </label>
+        <label>Action
+          <select value={form.type} onChange={set('type')}>
+            <option value="buy">Buy</option>
+            <option value="sell">Sell</option>
+          </select>
+        </label>
+        <label>Units
+          <input type="number" min="1" step="1" required value={form.units} onChange={set('units')} />
+        </label>
+        <button disabled={pending}>{pending ? 'Processing…' : 'Submit'}</button>
+      </form>
+      {message && <p className={message.ok ? 'ok' : 'error'} role="status">{message.text}</p>}
+      <p><small>Trading locks {state.lockoutHours}h before a fund's payout deadline.</small></p>
+
+      <h2>Ownership</h2>
+      <table>
+        <thead><tr><th>Investor</th><th>Fund</th><th>Units</th><th>Ownership</th></tr></thead>
+        <tbody>
+          {state.funds.flatMap((f) =>
+            Object.entries(state.holdings[f.id] ?? {}).map(([inv, units]) => (
+              <tr key={f.id + inv}>
+                <td>{name(state.investors, inv)}</td>
+                <td>{f.name}</td>
+                <td>{units}</td>
+                <td>{((units / f.totalUnits) * 100).toFixed(0)}%</td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
+
+      <h2>Transactions</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Investor</th><th>Fund</th><th>Action</th><th>Units</th></tr></thead>
+        <tbody>
+          {[...state.transactions].reverse().map((t) => (
+            <tr key={t.id}>
+              <td>{new Date(t.at).toLocaleString()}</td>
+              <td>{name(state.investors, t.investorId)}</td>
+              <td>{name(state.funds, t.fundId)}</td>
+              <td>{t.type}</td>
+              <td>{t.units}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </main>
+  )
+}
