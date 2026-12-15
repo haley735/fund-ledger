@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FundLink, FundPage, InvestorLink, InvestorPage } from './Details.jsx'
 
 const isLocked = (fund, hours) => Date.now() >= new Date(fund.payoutDeadline) - hours * 3600_000
 const held = (state, fundId) => Object.values(state.holdings[fundId] ?? {}).reduce((a, b) => a + b, 0)
@@ -11,6 +12,15 @@ export default function App() {
 
   const refresh = () => fetch('/api/state').then((r) => r.json()).then(setState)
   useEffect(() => { refresh() }, [])
+
+  // Hash routes: #/ (home), #/fund/:id, #/investor/:id
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const onChange = () => { setHash(location.hash); window.scrollTo(0, 0) }
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  const [, page, id] = hash.split('/')
 
   // While any transaction is still open, poll until the server closes it (completed / rejected).
   const hasOpen = state?.transactions.some((t) => t.status === 'pending' || t.status === 'processing')
@@ -42,20 +52,22 @@ export default function App() {
   }
 
   if (!state) return <p>Loading…</p>
-  const name = (list, id) => list.find((x) => x.id === id)?.name ?? id
+  const byId = (list, id) => list.find((x) => x.id === id) ?? { id, name: id }
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
   return (
     <main>
-      <h1>Fund Ownership Ledger</h1>
-
+      <h1><a href="#/" className="home">Fund Ownership Ledger</a></h1>
+      {page === 'fund' ? <FundPage state={state} id={id} />
+        : page === 'investor' ? <InvestorPage state={state} id={id} />
+        : <>
       <h2>Funds</h2>
       <table>
         <thead><tr><th>Fund</th><th>Payout deadline</th><th>Units held / total</th><th>Available</th><th>Trading</th></tr></thead>
         <tbody>
           {state.funds.map((f) => (
             <tr key={f.id}>
-              <td>{f.name}</td>
+              <td><FundLink fund={f} /></td>
               <td>{new Date(f.payoutDeadline).toLocaleString()}</td>
               <td>{held(state, f.id)} / {f.totalUnits}</td>
               <td>{f.totalUnits - held(state, f.id)}</td>
@@ -64,6 +76,8 @@ export default function App() {
           ))}
         </tbody>
       </table>
+
+      <p>Investors: {state.investors.map((i, n) => <span key={i.id}>{n > 0 && ' · '}<InvestorLink investor={i} /></span>)}</p>
 
       <h2>Trade</h2>
       <form onSubmit={submit}>
@@ -98,8 +112,8 @@ export default function App() {
           {state.funds.flatMap((f) =>
             Object.entries(state.holdings[f.id] ?? {}).map(([inv, units]) => (
               <tr key={f.id + inv}>
-                <td>{name(state.investors, inv)}</td>
-                <td>{f.name}</td>
+                <td><InvestorLink investor={byId(state.investors, inv)} /></td>
+                <td><FundLink fund={f} /></td>
                 <td>{units}</td>
                 <td>{((units / f.totalUnits) * 100).toFixed(0)}%</td>
               </tr>
@@ -115,8 +129,8 @@ export default function App() {
           {[...state.transactions].reverse().map((t) => (
             <tr key={t.id}>
               <td>{new Date(t.submittedAt).toLocaleTimeString()}</td>
-              <td>{name(state.investors, t.investorId)}</td>
-              <td>{name(state.funds, t.fundId)}</td>
+              <td><InvestorLink investor={byId(state.investors, t.investorId)} /></td>
+              <td><FundLink fund={byId(state.funds, t.fundId)} /></td>
               <td>{t.type}</td>
               <td>{t.units}</td>
               <td>
@@ -127,6 +141,7 @@ export default function App() {
           ))}
         </tbody>
       </table>
+      </>}
     </main>
   )
 }

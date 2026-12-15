@@ -8,7 +8,7 @@ First time only: `cd client && npm install`.
 
 ```bash
 npm run dev    # from the repo root: API on :3001 + UI on http://localhost:5173. Ctrl+C stops both.
-npm test       # unit tests
+npm test       # all unit tests (server + client)
 ```
 
 Or run them separately: `cd server && npm start` and `cd client && npm run dev`.
@@ -21,6 +21,17 @@ The API creates `server/data/db.json` from `seed.json` on first run; `cd server 
 - Trading locks `LOCKOUT_HOURS` (default 48, env-overridable) before a fund's payout deadline.
 - Every trade runs read → validate → write inside one mutex (`server/store.js`), so concurrent trades
   are serialized and can't oversell or lose updates. Writes are atomic (temp file + rename).
+
+## Detail pages
+
+Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`), and the pages link to each other.
+
+- **Fund page:** the majority holder, plus a pie and table of every investor's stake and the Bank's unallocated units.
+- **Investor page:** every fund where they are the majority holder, plus a pie and table of their units by fund.
+
+**Majority holder** = the single investor with the most units in a fund (even under 50%). Unallocated units
+sit with the **Bank**, so the Bank is the majority holder when investors tie for the top or when more units
+are unallocated than any investor holds. Logic: `client/src/ownership.js`.
 
 ## Transaction lifecycle
 
@@ -36,5 +47,7 @@ Open transactions are kept in memory, so a server restart drops any that haven't
 
 - `server/ledger.js` – pure trade rules (unit-tested)
 - `server/store.js` – JSON file store + mutex (concurrency-tested)
+- `client/src/ownership.js` – majority holder and stake breakdowns (unit-tested)
+- `client/src/Details.jsx` – fund and investor pages, pie chart
 - `server/server.js` – `GET /api/state`, `POST /api/trades`
 - `client/src/App.jsx` – the UI

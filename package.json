@@ -3,6 +3,6 @@
   "private": true,
   "scripts": {
     "dev": "trap 'kill 0' EXIT; npm start --prefix server & npm run dev --prefix client",
-    "test": "npm test --prefix server"
+    "test": "npm test --prefix server && npm test --prefix client"
   }
 }

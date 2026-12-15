@@ -12,3 +12,11 @@ input, select, button { font: inherit; padding: .35rem .5rem; }
 .status.processing { background: #dbe9ff; color: #0b4fae; }
 .status.completed { background: #dcf3e2; color: #1b6e2e; }
 .status.rejected, .status.failed { background: #fde2e4; color: #b00020; }
+a { color: #1757ac; }
+h1 a.home { color: inherit; text-decoration: none; }
+.callout { background: #f4f6fa; border-left: 4px solid #257de0; padding: .6rem .8rem; }
+.split { display: flex; gap: 2rem; align-items: flex-start; flex-wrap: wrap; }
+.split table { flex: 1; min-width: 320px; }
+.pie { width: 220px; height: 220px; flex: none; }
+.swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .5rem; vertical-align: -1px; }
+.badge { margin-left: .5rem; padding: .05rem .4rem; border-radius: 1rem; font-size: .75rem; font-weight: 600; background: #dbe9ff; color: #0b4fae; }
