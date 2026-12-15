@@ -82,6 +82,7 @@ function FundSettings({ fund, state, refresh }) {
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const held = unitsHeld(state, fund.id)
+  const traded = state.transactions.filter((t) => t.fundId === fund.id).length // includes still-open trades
   const changed = name !== fund.name || deadline !== toLocalInput(fund.payoutDeadline)
 
   async function run(action) {
@@ -106,7 +107,7 @@ function FundSettings({ fund, state, refresh }) {
     run(() => api('PATCH', `/api/funds/${fund.id}`, changes))
   }
   const remove = () => {
-    if (!window.confirm(`Delete ${fund.name}? Its past transactions stay in the history.`)) return
+    if (!window.confirm(`Delete ${fund.name}? This can't be undone.`)) return
     run(() => api('DELETE', `/api/funds/${fund.id}`))
   }
 
@@ -120,10 +121,12 @@ function FundSettings({ fund, state, refresh }) {
         <label>Name<input required value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label>Payout deadline<input type="datetime-local" required value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label>
         <button disabled={busy || !changed}>Save changes</button>
-        <button type="button" className="danger" disabled={busy || held > 0} onClick={remove}>Delete</button>
+        <button type="button" className="danger" disabled={busy || held > 0 || traded > 0} onClick={remove}>Delete</button>
       </div>
       <LockWarning deadline={deadline} lockoutHours={state.lockoutHours} />
-      {held > 0 && <p><small>Can't delete while investors hold units: they must sell first.</small></p>}
+      {traded > 0
+        ? <p><small>Can't delete: this fund has {traded} transaction{traded > 1 && 's'}, and funds with trading history are kept.</small></p>
+        : held > 0 && <p><small>Can't delete while investors hold units: they must sell first.</small></p>}
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   )

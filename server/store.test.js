@@ -82,15 +82,18 @@ test('new funds are saved under the lock alongside trades, and are tradeable', a
 test('fund edits and deletes go through the lock, after queued trades', async () => {
   const store = await freshStore();
   const buy = submit(store, 'a', 'buy', 10);
-  // queued behind the buy, so it sees the 10 units held and refuses
-  await assert.rejects(store.removeFund('f1'), /still hold 10 units/);
+  // queued behind the still-open buy, so the buy is written first and the delete sees it
+  await assert.rejects(store.removeFund('f1'), /it has 1 transaction/);
   await buy.done;
   assert.equal((await store.editFund('f1', { name: 'Renamed' })).name, 'Renamed');
+  // selling out doesn't make it deletable: it still has history
   await submit(store, 'a', 'sell', 10).done;
-  await store.removeFund('f1');
-  const s = await store.state();
-  assert.deepEqual(s.funds, []);
-  assert.equal(s.transactions.length, 2, 'history kept after delete');
+  await assert.rejects(store.removeFund('f1'), /it has 2 transactions/);
+
+  // a fund that was never traded can be deleted
+  const spare = await store.createFund({ name: 'Spare', payoutDeadline: '2030-01-01T00:00:00Z' });
+  await store.removeFund(spare.id);
+  assert.deepEqual((await store.state()).funds.map((f) => f.name), ['Renamed']);
 });
 
 test('a trade queued before the lockout is honoured even if processed after it starts', async () => {

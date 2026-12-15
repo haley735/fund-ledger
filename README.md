@@ -40,8 +40,8 @@ Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`),
   `LOCKOUT_HOURS` window or in the past, to simulate a payout: trading locks at once (the page warns you), and
   moving the date back out reopens it. Edits wait in the same queue as trades, so trades queued before an edit
   are processed before it takes effect.
-- **Delete:** only when no investor holds units (they must sell first). Its past transactions stay in the history,
-  shown as "Deleted fund", and its id is never reused.
+- **Delete:** only for a fund that has never been traded (no transactions at all, even rejected or still-open ones)
+  and that no investor holds units in. Funds with trading history are kept, so history always points at a real fund.
 
 API: `POST /api/funds`, `PATCH /api/funds/:id` (`{ name?, payoutDeadline? }`), `DELETE /api/funds/:id`.
 All of them are written under the same lock as trades.

@@ -25,3 +25,4 @@ header { display: flex; justify-content: space-between; align-items: baseline; f
 .card .fields { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; margin-top: .5rem; }
 .card p { margin: .5rem 0 0; }
 button.danger { color: #b00020; }
+button.danger:disabled { color: GrayText; }

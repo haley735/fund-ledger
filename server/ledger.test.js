@@ -147,6 +147,16 @@ test('deleteFund removes a fund nobody holds units in', () => {
   assert.equal(state().funds.length, 2, 'input state not mutated');
 });
 
+test('deleteFund refuses a fund with any transaction, even a rejected one', () => {
+  const s = state();
+  s.transactions.push({ id: 't1', fundId: 'f2', status: 'rejected' });
+  assert.throws(() => deleteFund(s, 'f2'), /it has 1 transaction\. Funds with trading history are kept/);
+  s.transactions.push({ id: 't2', fundId: 'f2', status: 'completed' });
+  assert.throws(() => deleteFund(s, 'f2'), /2 transactions/);
+  s.transactions = [{ id: 't3', fundId: 'f1', status: 'completed' }]; // another fund's history doesn't block
+  assert.deepEqual(deleteFund(s, 'f2').funds.map((f) => f.id), ['f1']);
+});
+
 test('deleteFund refuses while investors hold units, or for an unknown fund', () => {
   assert.throws(() => deleteFund(state(), 'f1'), /investors still hold 30 units/);
   const sold = trade(state(), { type: 'sell', units: 30 });

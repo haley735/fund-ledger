@@ -73,7 +73,8 @@ const findFund = (state, id) => {
 export function addFund(state, input) {
   const settings = fundSettings(state, input);
 
-  // Ids are never reused: a deleted fund's id may still appear in transaction history.
+  // Ids are never reused, in case history still mentions a deleted fund (possible in data from before deletion
+  // required a fund with no transactions).
   const used = new Set([...state.funds.map((f) => f.id), ...state.transactions.map((t) => t.fundId)]);
   let n = state.funds.length + 1;
   while (used.has(`f${n}`)) n++;
@@ -92,9 +93,14 @@ export function updateFund(state, id, { name, payoutDeadline }) {
   return next;
 }
 
-// Removes a fund nobody holds units in. Its transactions stay in the history.
+// Removes a fund that has never been traded and that nobody holds units in.
+// A fund with any transaction (even a rejected one) is kept, so its history always points at a real fund.
 export function deleteFund(state, id) {
   const fund = findFund(state, id);
+  const traded = state.transactions.filter((t) => t.fundId === id).length;
+  if (traded > 0) {
+    throw new LedgerError(`Can't delete ${fund.name}: it has ${traded} transaction${traded > 1 ? 's' : ''}. Funds with trading history are kept`);
+  }
   const held = fund.totalUnits - unitsAvailable(state, fund);
   if (held > 0) throw new LedgerError(`Can't delete ${fund.name}: investors still hold ${held} units. They must sell first`);
   const next = structuredClone(state);
