@@ -18,14 +18,19 @@ const toLocalInput = (iso) => {
 }
 const toIso = (local) => new Date(local).toISOString()
 const isLocked = (fund, hours) => Date.now() >= new Date(fund.payoutDeadline) - hours * 3600_000
+// Shown next to a deadline input when the chosen date would lock (or already locks) trading.
+function LockWarning({ deadline, lockoutHours }) {
+  if (!deadline || !isLocked({ payoutDeadline: toIso(deadline) }, lockoutHours)) return null
+  return <p><small className="locked">Within {lockoutHours}h of payout: trading will be locked. New trades are rejected; trades already queued still go through.</small></p>
+}
 const unitsHeld = (state, fundId) => Object.values(state.holdings[fundId] ?? {}).reduce((a, b) => a + b, 0)
 
 export function ManageFunds({ state, refresh }) {
   return (
     <>
       <h2>Manage funds</h2>
-      <p><small>Every fund has 100 units. A payout deadline can't be set within {state.lockoutHours}h, since trading locks then.</small></p>
-      <NewFund refresh={refresh} />
+      <p><small>Every fund has 100 units. Trading locks {state.lockoutHours}h before a fund's payout deadline; you can set a deadline inside that window to simulate a payout.</small></p>
+      <NewFund refresh={refresh} lockoutHours={state.lockoutHours} />
       <h3>Existing funds</h3>
       {state.funds.length === 0 && <p>No funds yet.</p>}
       {state.funds.map((fund) => (
@@ -36,7 +41,7 @@ export function ManageFunds({ state, refresh }) {
   )
 }
 
-function NewFund({ refresh }) {
+function NewFund({ refresh, lockoutHours }) {
   const [name, setName] = useState('')
   const [deadline, setDeadline] = useState('')
   const [error, setError] = useState(null)
@@ -65,6 +70,7 @@ function NewFund({ refresh }) {
         <label>Payout deadline<input type="datetime-local" required value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label>
         <button disabled={busy}>Create fund</button>
       </div>
+      <LockWarning deadline={deadline} lockoutHours={lockoutHours} />
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   )
@@ -116,6 +122,7 @@ function FundSettings({ fund, state, refresh }) {
         <button disabled={busy || !changed}>Save changes</button>
         <button type="button" className="danger" disabled={busy || held > 0} onClick={remove}>Delete</button>
       </div>
+      <LockWarning deadline={deadline} lockoutHours={state.lockoutHours} />
       {held > 0 && <p><small>Can't delete while investors hold units: they must sell first.</small></p>}
       {error && <p className="error" role="alert">{error}</p>}
     </form>

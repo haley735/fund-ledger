@@ -68,7 +68,7 @@ test('does not mutate the input state', () => {
   assert.deepEqual(s, state());
 });
 
-const newFund = (s, input) => addFund(s, { name: 'New Fund', payoutDeadline: '2027-06-01T00:00:00Z', ...input }, NOW, 48);
+const newFund = (s, input) => addFund(s, { name: 'New Fund', payoutDeadline: '2027-06-01T00:00:00Z', ...input });
 
 test('addFund creates a 100-unit fund with nothing allocated', () => {
   const next = newFund(state(), { name: '  New Fund  ' });
@@ -89,12 +89,14 @@ test('addFund rejects missing or duplicate names', () => {
   assert.throws(() => newFund(state(), { name: 'open' }), /already exists/);
 });
 
-test('addFund rejects bad deadlines and deadlines inside the lockout window', () => {
+test('addFund rejects invalid deadlines, but allows any real date', () => {
   for (const payoutDeadline of ['not a date', undefined, 123]) {
     assert.throws(() => newFund(state(), { payoutDeadline }), /valid date/);
   }
-  assert.throws(() => newFund(state(), { payoutDeadline: '2026-12-01T00:00:00Z' }), /more than 48h away/); // past
-  assert.throws(() => newFund(state(), { payoutDeadline: '2027-01-02T00:00:00Z' }), /more than 48h away/); // 24h away
+  // Inside the lockout window or in the past is allowed (for simulation): the fund just starts locked.
+  for (const payoutDeadline of ['2027-01-02T00:00:00Z', '2026-12-01T00:00:00Z']) {
+    assert.equal(isLockedOut(newFund(state(), { payoutDeadline }).funds.at(-1), NOW, 48), true);
+  }
 });
 
 test('ids of deleted funds are never reused while history references them', () => {
@@ -104,31 +106,38 @@ test('ids of deleted funds are never reused while history references them', () =
 });
 
 test('updateFund renames and moves the payout deadline', () => {
-  const next = updateFund(state(), 'f1', { name: 'Renamed', payoutDeadline: '2027-09-01T00:00:00Z' }, NOW, 48);
+  const next = updateFund(state(), 'f1', { name: 'Renamed', payoutDeadline: '2027-09-01T00:00:00Z' });
   assert.deepEqual(next.funds[0], { id: 'f1', name: 'Renamed', totalUnits: 100, payoutDeadline: '2027-09-01T00:00:00.000Z' });
   assert.equal(state().funds[0].name, 'Open', 'input state not mutated');
 });
 
 test('updateFund keeps omitted fields and allows keeping its own name', () => {
-  const next = updateFund(state(), 'f1', { name: 'OPEN' }, NOW, 48);
+  const next = updateFund(state(), 'f1', { name: 'OPEN' });
   assert.equal(next.funds[0].name, 'OPEN');
   assert.equal(next.funds[0].payoutDeadline, '2027-06-01T00:00:00.000Z');
   // explicitly undefined (as an API body without the field gives) also keeps the current value
-  const moved = updateFund(state(), 'f1', { name: undefined, payoutDeadline: '2027-08-01T00:00:00Z' }, NOW, 48);
+  const moved = updateFund(state(), 'f1', { name: undefined, payoutDeadline: '2027-08-01T00:00:00Z' });
   assert.equal(moved.funds[0].name, 'Open');
 });
 
 test('updateFund validates like create', () => {
-  assert.throws(() => updateFund(state(), 'nope', { name: 'X' }, NOW, 48), /Unknown fund/);
-  assert.throws(() => updateFund(state(), 'f1', { name: ' ' }, NOW, 48), /name is required/);
-  assert.throws(() => updateFund(state(), 'f1', { name: 'closing' }, NOW, 48), /already exists/);
-  assert.throws(() => updateFund(state(), 'f1', { payoutDeadline: 'soon' }, NOW, 48), /valid date/);
-  assert.throws(() => updateFund(state(), 'f1', { payoutDeadline: '2027-01-02T00:00:00Z' }, NOW, 48), /more than 48h away/);
+  assert.throws(() => updateFund(state(), 'nope', { name: 'X' }), /Unknown fund/);
+  assert.throws(() => updateFund(state(), 'f1', { name: ' ' }), /name is required/);
+  assert.throws(() => updateFund(state(), 'f1', { name: 'closing' }), /already exists/);
+  assert.throws(() => updateFund(state(), 'f1', { payoutDeadline: 'soon' }), /valid date/);
+});
+
+test('a deadline can be moved into the lockout window (locking trading) and back out', () => {
+  const locked = updateFund(state(), 'f1', { payoutDeadline: '2027-01-02T00:00:00Z' });
+  assert.equal(isLockedOut(locked.funds[0], NOW, 48), true);
+  assert.throws(() => trade(locked, { type: 'buy', units: 1 }), /locked/);
+  const reopened = updateFund(locked, 'f1', { payoutDeadline: '2027-06-01T00:00:00Z' });
+  assert.equal(trade(reopened, { type: 'buy', units: 1 }).holdings.f1.a, 31);
 });
 
 test('a locked fund can be renamed, or have its deadline pushed out of the window', () => {
-  assert.equal(updateFund(state(), 'f2', { name: 'Still closing' }, NOW, 48).funds[1].name, 'Still closing');
-  const moved = updateFund(state(), 'f2', { payoutDeadline: '2027-03-01T00:00:00Z' }, NOW, 48);
+  assert.equal(updateFund(state(), 'f2', { name: 'Still closing' }).funds[1].name, 'Still closing');
+  const moved = updateFund(state(), 'f2', { payoutDeadline: '2027-03-01T00:00:00Z' });
   assert.equal(isLockedOut(moved.funds[1], NOW, 48), false);
 });
 

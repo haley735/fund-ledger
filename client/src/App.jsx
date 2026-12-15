@@ -17,7 +17,7 @@ export default function App() {
   // Hash routes: #/ (home), #/fund/:id, #/investor/:id
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
-    const onChange = () => { setHash(location.hash); window.scrollTo(0, 0) }
+    const onChange = () => { setHash(location.hash); window.scrollTo(0, 0); refresh() } // fresh data per page
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])

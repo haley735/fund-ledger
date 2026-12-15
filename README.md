@@ -18,7 +18,8 @@ The API creates `server/data/db.json` from `seed.json` on first run; `cd server 
 
 - Each fund has 100 units. Investors and funds are many-to-many.
 - Trades are whole units only; you can't buy more than is unallocated or sell more than you hold.
-- Trading locks `LOCKOUT_HOURS` (default 48, env-overridable) before a fund's payout deadline.
+- Trading locks `LOCKOUT_HOURS` (default 48, env-overridable) before a fund's payout deadline. The lock is judged
+  at **submission time**: a trade queued while trading was open is processed even if the lockout starts while it waits.
 - Every trade runs read → validate → write inside one mutex (`server/store.js`), so concurrent trades
   are serialized and can't oversell or lose updates. Writes are atomic (temp file + rename).
 
@@ -34,9 +35,11 @@ Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`),
 
 **Manage funds** (`#/manage`, linked from the header and every fund page) is where funds are created, edited and deleted.
 
-- **Create:** a unique name and a payout deadline. Every fund gets 100 units, all unallocated (held by the Bank).
-- **Edit:** rename a fund or move its payout deadline. A deadline can't be set inside the `LOCKOUT_HOURS` window,
-  since trading would lock immediately; a fund that's already locked can still be renamed or pushed back out.
+- **Create:** a unique name and any valid payout deadline. Every fund gets 100 units, all unallocated (held by the Bank).
+- **Edit:** rename a fund or move its payout deadline. Any real date is allowed, including one inside the
+  `LOCKOUT_HOURS` window or in the past, to simulate a payout: trading locks at once (the page warns you), and
+  moving the date back out reopens it. Edits wait in the same queue as trades, so trades queued before an edit
+  are processed before it takes effect.
 - **Delete:** only when no investor holds units (they must sell first). Its past transactions stay in the history,
   shown as "Deleted fund", and its id is never reused.
 

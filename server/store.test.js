@@ -68,7 +68,7 @@ test('a rejected trade is recorded with its reason and does not block later trad
 test('new funds are saved under the lock alongside trades, and are tradeable', async () => {
   const store = await freshStore();
   const trade = submit(store, 'a', 'buy', 10);
-  const fund = await store.createFund({ name: 'Second', payoutDeadline: '2030-01-01T00:00:00Z' }, NOW);
+  const fund = await store.createFund({ name: 'Second', payoutDeadline: '2030-01-01T00:00:00Z' });
   await trade.done;
   assert.equal(fund.id, 'f2');
   const buy = await store.submit({ fundId: 'f2', investorId: 'b', type: 'buy', units: 5 }, NOW).done;
@@ -76,7 +76,7 @@ test('new funds are saved under the lock alongside trades, and are tradeable', a
   const s = await store.state();
   assert.deepEqual(s.funds.map((f) => f.name), ['F', 'Second']);
   assert.deepEqual(s.holdings, { f1: { a: 10 }, f2: { b: 5 } });
-  await assert.rejects(store.createFund({ name: 'second', payoutDeadline: '2030-01-01T00:00:00Z' }, NOW), /already exists/);
+  await assert.rejects(store.createFund({ name: 'second', payoutDeadline: '2030-01-01T00:00:00Z' }), /already exists/);
 });
 
 test('fund edits and deletes go through the lock, after queued trades', async () => {
@@ -85,10 +85,29 @@ test('fund edits and deletes go through the lock, after queued trades', async ()
   // queued behind the buy, so it sees the 10 units held and refuses
   await assert.rejects(store.removeFund('f1'), /still hold 10 units/);
   await buy.done;
-  assert.equal((await store.editFund('f1', { name: 'Renamed' }, NOW)).name, 'Renamed');
+  assert.equal((await store.editFund('f1', { name: 'Renamed' })).name, 'Renamed');
   await submit(store, 'a', 'sell', 10).done;
   await store.removeFund('f1');
   const s = await store.state();
   assert.deepEqual(s.funds, []);
   assert.equal(s.transactions.length, 2, 'history kept after delete');
+});
+
+test('a trade queued before the lockout is honoured even if processed after it starts', async () => {
+  const store = await freshStore({ processingMs: 150 });
+  // The cutoff (deadline - 48h) lands ~100ms from now, while trades are still queued.
+  const deadline = new Date(Date.now() + 48 * 3600_000 + 100).toISOString();
+  await store.editFund('f1', { payoutDeadline: deadline });
+
+  const first = store.submit({ fundId: 'f1', investorId: 'a', type: 'buy', units: 1 }); // processed ~150ms
+  const queued = store.submit({ fundId: 'f1', investorId: 'b', type: 'buy', units: 1 }); // processed ~300ms, after cutoff
+  await sleep(150);
+  const late = store.submit({ fundId: 'f1', investorId: 'a', type: 'buy', units: 1 }); // submitted after cutoff
+
+  assert.equal((await first.done).status, 'completed');
+  assert.ok(Date.now() > Date.parse(deadline) - 48 * 3600_000, 'cutoff passed while the trade waited');
+  assert.equal((await queued.done).status, 'completed');
+  const lateTxn = await late.done;
+  assert.equal(lateTxn.status, 'rejected');
+  assert.match(lateTxn.error, /locked/);
 });

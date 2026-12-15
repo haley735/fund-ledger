@@ -21,6 +21,7 @@ export function isLockedOut(fund, now = new Date(), lockoutHours = LOCKOUT_HOURS
 }
 
 // Returns a new state with holdings updated, or throws LedgerError. Never mutates `state`.
+// `now` is when the trade was submitted: that's the moment the lockout is judged at.
 // The transaction record itself is written by the store (see store.js lifecycle).
 export function applyTrade(state, { fundId, investorId, type, units }, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
   if (!Number.isInteger(units) || units <= 0) throw new LedgerError('Units must be a positive whole number');
@@ -60,13 +61,6 @@ function fundSettings(state, { name, payoutDeadline }, exceptId) {
   return { name, payoutDeadline: deadline.toISOString() };
 }
 
-// A new or moved payout deadline can't land inside the lockout window (it would lock trading immediately).
-function assertDeadlineOpen(settings, now, lockoutHours) {
-  if (isLockedOut(settings, now, lockoutHours)) {
-    throw new LedgerError(`Payout deadline must be more than ${lockoutHours}h away, or trading would lock immediately`);
-  }
-}
-
 const findFund = (state, id) => {
   const fund = state.funds.find((f) => f.id === id);
   if (!fund) throw new LedgerError(`Unknown fund: ${id}`);
@@ -74,9 +68,10 @@ const findFund = (state, id) => {
 };
 
 // Returns a new state with the fund added (100 units, all unallocated), or throws LedgerError.
-export function addFund(state, input, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
+// Any valid deadline is allowed, even one inside the lockout window or in the past: trading is then
+// simply locked, which is useful for simulating a payout.
+export function addFund(state, input) {
   const settings = fundSettings(state, input);
-  assertDeadlineOpen(settings, now, lockoutHours);
 
   // Ids are never reused: a deleted fund's id may still appear in transaction history.
   const used = new Set([...state.funds.map((f) => f.id), ...state.transactions.map((t) => t.fundId)]);
@@ -88,11 +83,10 @@ export function addFund(state, input, now = new Date(), lockoutHours = LOCKOUT_H
 }
 
 // Edits a fund's name and/or payout deadline. Omitted (or undefined) fields keep their current value.
-export function updateFund(state, id, { name, payoutDeadline }, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
+// Like addFund, the deadline may be moved into the lockout window (locking trading) or back out of it.
+export function updateFund(state, id, { name, payoutDeadline }) {
   const current = findFund(state, id);
   const settings = fundSettings(state, { name: name ?? current.name, payoutDeadline: payoutDeadline ?? current.payoutDeadline }, id);
-  const moved = new Date(settings.payoutDeadline).getTime() !== new Date(current.payoutDeadline).getTime();
-  if (moved) assertDeadlineOpen(settings, now, lockoutHours);
   const next = structuredClone(state);
   next.funds = next.funds.map((f) => (f.id === id ? { ...f, ...settings } : f));
   return next;
