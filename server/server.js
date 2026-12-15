@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { createStore } from './store.js';
 import { LOCKOUT_HOURS, TradeError } from './ledger.js';
 
-const PORT = Number(process.env.PORT ?? 3001);
+const PORT = 3001; // must match the proxy in client/vite.config.js
 const DB = join(import.meta.dirname, 'data', 'db.json');
 await access(DB).catch(() => copyFile(join(import.meta.dirname, 'data', 'seed.json'), DB));
-const store = createStore(DB);
+const store = createStore(DB, { processingMs: Number(process.env.PROCESSING_MS ?? 1500) });
 
 const send = (res, code, body) => {
   res.writeHead(code, { 'content-type': 'application/json' });
@@ -18,13 +18,15 @@ http
   .createServer(async (req, res) => {
     try {
       if (req.method === 'GET' && req.url === '/api/state') {
-        return send(res, 200, { ...(await store.load()), lockoutHours: LOCKOUT_HOURS });
+        return send(res, 200, { ...(await store.state()), lockoutHours: LOCKOUT_HOURS });
       }
       if (req.method === 'POST' && req.url === '/api/trades') {
         let body = '';
         for await (const chunk of req) body += chunk;
-        const state = await store.trade(JSON.parse(body));
-        return send(res, 200, { ...state, lockoutHours: LOCKOUT_HOURS });
+        const input = JSON.parse(body);
+        if (typeof input !== 'object' || input === null) throw new TradeError('Body must be a JSON object');
+        const { txn } = store.submit(input); // accepted now, closes later; poll /api/state
+        return send(res, 202, txn);
       }
       send(res, 404, { error: 'Not found' });
     } catch (e) {

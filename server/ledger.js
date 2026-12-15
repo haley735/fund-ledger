@@ -16,7 +16,8 @@ export function isLockedOut(fund, now = new Date(), lockoutHours = LOCKOUT_HOURS
   return now.getTime() >= new Date(fund.payoutDeadline).getTime() - lockoutHours * 3600_000;
 }
 
-// Returns a new state with the trade applied, or throws TradeError. Never mutates `state`.
+// Returns a new state with holdings updated, or throws TradeError. Never mutates `state`.
+// The transaction record itself is written by the store (see store.js lifecycle).
 export function applyTrade(state, { fundId, investorId, type, units }, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
   if (!Number.isInteger(units) || units <= 0) throw new TradeError('Units must be a positive whole number');
   if (type !== 'buy' && type !== 'sell') throw new TradeError('Type must be "buy" or "sell"');
@@ -38,6 +39,5 @@ export function applyTrade(state, { fundId, investorId, type, units }, now = new
   next.holdings[fundId] ??= {};
   if (newHeld === 0) delete next.holdings[fundId][investorId];
   else next.holdings[fundId][investorId] = newHeld;
-  next.transactions.push({ id: crypto.randomUUID(), fundId, investorId, type, units, at: now.toISOString() });
   return next;
 }

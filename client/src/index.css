@@ -7,3 +7,8 @@ input, select, button { font: inherit; padding: .35rem .5rem; }
 .locked { color: #b00020; font-weight: 600; }
 .error { color: #b00020; }
 .ok { color: #1b6e2e; }
+.status { padding: .1rem .45rem; border-radius: 1rem; font-size: .8rem; font-weight: 600; background: #eee; }
+.status.pending { background: #fff3cd; color: #7a5b00; }
+.status.processing { background: #dbe9ff; color: #0b4fae; }
+.status.completed { background: #dcf3e2; color: #1b6e2e; }
+.status.rejected, .status.failed { background: #fde2e4; color: #b00020; }

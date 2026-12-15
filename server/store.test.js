@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createStore } from './store.js';
 
 const NOW = new Date('2027-01-01T00:00:00Z');
 
-async function freshStore() {
+async function freshStore(opts) {
   const file = join(await mkdtemp(join(tmpdir(), 'ledger-')), 'db.json');
   await writeFile(file, JSON.stringify({
     funds: [{ id: 'f1', name: 'F', totalUnits: 100, payoutDeadline: '2030-01-01T00:00:00Z' }],
@@ -15,33 +16,51 @@ async function freshStore() {
     holdings: {},
     transactions: [],
   }));
-  return createStore(file);
+  return createStore(file, opts);
 }
+const submit = (store, investorId, type, units) => store.submit({ fundId: 'f1', investorId, type, units }, NOW);
 
 test('concurrent buys cannot oversell: the lock serializes them', async () => {
   const store = await freshStore();
-  const results = await Promise.allSettled([
-    store.trade({ fundId: 'f1', investorId: 'a', type: 'buy', units: 60 }, NOW),
-    store.trade({ fundId: 'f1', investorId: 'b', type: 'buy', units: 60 }, NOW),
-  ]);
-  assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'rejected']);
-  assert.deepEqual((await store.load()).holdings.f1, { a: 60 });
+  const a = submit(store, 'a', 'buy', 60);
+  const b = submit(store, 'b', 'buy', 60);
+  assert.deepEqual([(await a.done).status, (await b.done).status], ['completed', 'rejected']);
+  const s = await store.state();
+  assert.deepEqual(s.holdings.f1, { a: 60 });
+  assert.match(s.transactions[1].error, /Only 40 units/);
 });
 
-test('many concurrent trades all land, none lost', async () => {
+test('lifecycle: pending -> processing -> completed, second trade waits for the lock', async () => {
+  const store = await freshStore({ processingMs: 80 });
+  const first = submit(store, 'a', 'buy', 1);
+  const second = submit(store, 'b', 'buy', 1);
+  assert.equal(first.txn.status, 'pending');
+
+  await sleep(20);
+  assert.deepEqual((await store.state()).transactions.map((t) => t.status), ['processing', 'pending']);
+
+  await second.done;
+  const closed = (await store.state()).transactions;
+  assert.deepEqual(closed.map((t) => t.status), ['completed', 'completed']);
+  assert.ok(closed.every((t) => t.submittedAt && t.closedAt));
+});
+
+test('many concurrent trades all close, none lost', async () => {
   const store = await freshStore();
-  await Promise.all(
-    Array.from({ length: 20 }, (_, i) =>
-      store.trade({ fundId: 'f1', investorId: i % 2 ? 'a' : 'b', type: 'buy', units: 5 }, NOW)),
+  const results = await Promise.all(
+    Array.from({ length: 20 }, (_, i) => submit(store, i % 2 ? 'a' : 'b', 'buy', 5).done),
   );
-  const s = await store.load();
+  assert.ok(results.every((t) => t.status === 'completed'));
+  const s = await store.state();
   assert.deepEqual(s.holdings.f1, { a: 50, b: 50 });
   assert.equal(s.transactions.length, 20);
 });
 
-test('a failed trade does not block later trades', async () => {
+test('a rejected trade is recorded with its reason and does not block later trades', async () => {
   const store = await freshStore();
-  await assert.rejects(store.trade({ fundId: 'f1', investorId: 'a', type: 'sell', units: 1 }, NOW));
-  await store.trade({ fundId: 'f1', investorId: 'a', type: 'buy', units: 1 }, NOW);
-  assert.equal((await store.load()).holdings.f1.a, 1);
+  const bad = await submit(store, 'a', 'sell', 1).done;
+  assert.equal(bad.status, 'rejected');
+  assert.match(bad.error, /holds only 0/);
+  assert.equal((await submit(store, 'a', 'buy', 1).done).status, 'completed');
+  assert.equal((await store.state()).holdings.f1.a, 1);
 });

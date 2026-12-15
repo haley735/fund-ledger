@@ -6,16 +6,23 @@ const held = (state, fundId) => Object.values(state.holdings[fundId] ?? {}).redu
 export default function App() {
   const [state, setState] = useState(null)
   const [form, setForm] = useState({ investorId: 'i1', fundId: 'f1', type: 'buy', units: 1 })
-  const [pending, setPending] = useState(false)
+  const [sending, setSending] = useState(false)
   const [message, setMessage] = useState(null)
 
+  const refresh = () => fetch('/api/state').then((r) => r.json()).then(setState)
+  useEffect(() => { refresh() }, [])
+
+  // While any transaction is still open, poll until the server closes it (completed / rejected).
+  const hasOpen = state?.transactions.some((t) => t.status === 'pending' || t.status === 'processing')
   useEffect(() => {
-    fetch('/api/state').then((r) => r.json()).then(setState)
-  }, [])
+    if (!hasOpen) return
+    const id = setInterval(refresh, 500)
+    return () => clearInterval(id)
+  }, [hasOpen])
 
   async function submit(e) {
     e.preventDefault()
-    setPending(true) // UI side of the lock: no second submit until the server finishes this one
+    setSending(true)
     setMessage(null)
     try {
       const res = await fetch('/api/trades', {
@@ -25,12 +32,12 @@ export default function App() {
       })
       const body = await res.json()
       if (!res.ok) throw new Error(body.error)
-      setState(body)
-      setMessage({ ok: true, text: `${form.type === 'buy' ? 'Bought' : 'Sold'} ${form.units} units` })
+      setState((s) => ({ ...s, transactions: [...s.transactions, body] }))
+      setMessage({ ok: true, text: 'Submitted, track it under Transactions' })
     } catch (err) {
       setMessage({ ok: false, text: err.message })
     } finally {
-      setPending(false)
+      setSending(false)
     }
   }
 
@@ -79,7 +86,7 @@ export default function App() {
         <label>Units
           <input type="number" min="1" step="1" required value={form.units} onChange={set('units')} />
         </label>
-        <button disabled={pending}>{pending ? 'Processing…' : 'Submit'}</button>
+        <button disabled={sending}>Submit</button>
       </form>
       {message && <p className={message.ok ? 'ok' : 'error'} role="status">{message.text}</p>}
       <p><small>Trading locks {state.lockoutHours}h before a fund's payout deadline.</small></p>
@@ -103,15 +110,19 @@ export default function App() {
 
       <h2>Transactions</h2>
       <table>
-        <thead><tr><th>Time</th><th>Investor</th><th>Fund</th><th>Action</th><th>Units</th></tr></thead>
+        <thead><tr><th>Submitted</th><th>Investor</th><th>Fund</th><th>Action</th><th>Units</th><th>Status</th></tr></thead>
         <tbody>
           {[...state.transactions].reverse().map((t) => (
             <tr key={t.id}>
-              <td>{new Date(t.at).toLocaleString()}</td>
+              <td>{new Date(t.submittedAt).toLocaleTimeString()}</td>
               <td>{name(state.investors, t.investorId)}</td>
               <td>{name(state.funds, t.fundId)}</td>
               <td>{t.type}</td>
               <td>{t.units}</td>
+              <td>
+                <span className={`status ${t.status}`}>{t.status}</span>
+                {t.error && <div className="error"><small>{t.error}</small></div>}
+              </td>
             </tr>
           ))}
         </tbody>

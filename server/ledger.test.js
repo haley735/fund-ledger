@@ -14,10 +14,8 @@ const state = () => ({
 });
 const trade = (s, t) => applyTrade(s, { fundId: 'f1', investorId: 'a', ...t }, NOW, 48);
 
-test('buy adds units and logs a transaction', () => {
-  const next = trade(state(), { type: 'buy', units: 20 });
-  assert.equal(next.holdings.f1.a, 50);
-  assert.equal(next.transactions.length, 1);
+test('buy adds units', () => {
+  assert.equal(trade(state(), { type: 'buy', units: 20 }).holdings.f1.a, 50);
 });
 
 test('one investor can hold many funds, one fund many investors', () => {
