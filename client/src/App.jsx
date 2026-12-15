@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FundLink, FundPage, InvestorLink, InvestorPage, Transactions } from './Details.jsx'
+import { ManageFunds } from './Manage.jsx'
 
 const isLocked = (fund, hours) => Date.now() >= new Date(fund.payoutDeadline) - hours * 3600_000
 const held = (state, fundId) => Object.values(state.holdings[fundId] ?? {}).reduce((a, b) => a + b, 0)
@@ -57,9 +58,13 @@ export default function App() {
 
   return (
     <main>
-      <h1><a href="#/" className="home">Fund Ownership Ledger</a></h1>
+      <header>
+        <h1><a href="#/" className="home">Fund Ownership Ledger</a></h1>
+        <nav><a href="#/">Overview</a> · <a href="#/manage">Manage funds</a></nav>
+      </header>
       {page === 'fund' ? <FundPage state={state} id={id} />
         : page === 'investor' ? <InvestorPage state={state} id={id} />
+        : page === 'manage' ? <ManageFunds state={state} refresh={refresh} />
         : <>
       <h2>Funds</h2>
       <table>
@@ -76,7 +81,6 @@ export default function App() {
           ))}
         </tbody>
       </table>
-      <NewFund lockoutHours={state.lockoutHours} onCreated={refresh} />
 
       <p>Investors: {state.investors.map((i, n) => <span key={i.id}>{n > 0 && ' · '}<InvestorLink investor={i} /></span>)}</p>
 
@@ -130,48 +134,3 @@ export default function App() {
   )
 }
 
-// 100 units, all unallocated (held by the Bank) until investors buy in. Opens the new fund's page on success.
-function NewFund({ lockoutHours, onCreated }) {
-  const [name, setName] = useState('')
-  const [deadline, setDeadline] = useState('')
-  const [error, setError] = useState(null)
-  const [sending, setSending] = useState(false)
-
-  async function create(e) {
-    e.preventDefault()
-    setSending(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/funds', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name, payoutDeadline: new Date(deadline).toISOString() }), // local time -> UTC
-      })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error)
-      await onCreated()
-      location.hash = `#/fund/${body.id}`
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  return (
-    <details className="new-fund">
-      <summary>New fund</summary>
-      <form onSubmit={create}>
-        <label>Name
-          <input required value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>Payout deadline
-          <input type="datetime-local" required value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-        </label>
-        <button disabled={sending}>Create fund (100 units)</button>
-      </form>
-      {error && <p className="error" role="alert">{error}</p>}
-      <p><small>The deadline must be more than {lockoutHours}h away, or the fund would open already locked.</small></p>
-    </details>
-  )
-}

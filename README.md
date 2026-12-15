@@ -30,15 +30,18 @@ Every fund and investor name links to its page (`#/fund/:id`, `#/investor/:id`),
 - **Investor page:** every fund where they are the majority holder, a pie and table of their units by fund,
   and their full transaction history (completed, rejected and still-open), read from the ledger file.
 
-## Creating a fund
+## Managing funds
 
-Use **New fund** on the home page (or `POST /api/funds` with `{ name, payoutDeadline }`). Every fund gets 100 units,
-all unallocated (held by the Bank). Names must be unique, and the payout deadline must be more than `LOCKOUT_HOURS`
-away, or the fund would open already locked. Fund creation is saved under the same lock as trades.
+**Manage funds** (`#/manage`, linked from the header and every fund page) is where funds are created, edited and deleted.
 
-**Majority holder** = the single investor with the most units in a fund (even under 50%). Unallocated units
-sit with the **Bank**, so the Bank is the majority holder when investors tie for the top or when more units
-are unallocated than any investor holds. Logic: `client/src/ownership.js`.
+- **Create:** a unique name and a payout deadline. Every fund gets 100 units, all unallocated (held by the Bank).
+- **Edit:** rename a fund or move its payout deadline. A deadline can't be set inside the `LOCKOUT_HOURS` window,
+  since trading would lock immediately; a fund that's already locked can still be renamed or pushed back out.
+- **Delete:** only when no investor holds units (they must sell first). Its past transactions stay in the history,
+  shown as "Deleted fund", and its id is never reused.
+
+API: `POST /api/funds`, `PATCH /api/funds/:id` (`{ name?, payoutDeadline? }`), `DELETE /api/funds/:id`.
+All of them are written under the same lock as trades.
 
 ## Transaction lifecycle
 
@@ -52,9 +55,10 @@ Open transactions are kept in memory, so a server restart drops any that haven't
 
 ## Layout
 
-- `server/ledger.js` – pure trade and new-fund rules (unit-tested)
+- `server/ledger.js` – pure trade and fund create/edit/delete rules (unit-tested)
 - `server/store.js` – JSON file store + mutex (concurrency-tested)
 - `client/src/ownership.js` – majority holder and stake breakdowns (unit-tested)
 - `client/src/Details.jsx` – fund and investor pages, pie chart
-- `server/server.js` – `GET /api/state`, `POST /api/trades`, `POST /api/funds`
+- `client/src/Manage.jsx` – fund management page
+- `server/server.js` – `GET /api/state`, `POST /api/trades`, `POST/PATCH/DELETE /api/funds`
 - `client/src/App.jsx` – the UI

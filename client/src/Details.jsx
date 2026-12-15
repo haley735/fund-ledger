@@ -47,7 +47,7 @@ export function Transactions({ state, transactions }) {
           <tr key={t.id}>
             <td>{new Date(t.submittedAt).toLocaleString()}</td>
             <td><InvestorLink investor={byId(state.investors, t.investorId)} /></td>
-            <td><FundLink fund={byId(state.funds, t.fundId)} /></td>
+            <td>{state.funds.some((f) => f.id === t.fundId) ? <FundLink fund={byId(state.funds, t.fundId)} /> : <em>Deleted fund</em>}</td>
             <td>{t.type}</td>
             <td>{t.units}</td>
             <td>
@@ -75,7 +75,7 @@ export function FundPage({ state, id }) {
   return (
     <>
       <h2>{fund.name}</h2>
-      <p>{fund.totalUnits} units · payout deadline {new Date(fund.payoutDeadline).toLocaleString()}</p>
+      <p>{fund.totalUnits} units · payout deadline {new Date(fund.payoutDeadline).toLocaleString()} · <a href="#/manage">Edit settings</a></p>
       <p className="callout">
         {majority
           ? <>Majority stake: <InvestorLink investor={majority.investor} /> owns {pct(majority.share)}</>

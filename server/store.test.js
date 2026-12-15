@@ -78,3 +78,17 @@ test('new funds are saved under the lock alongside trades, and are tradeable', a
   assert.deepEqual(s.holdings, { f1: { a: 10 }, f2: { b: 5 } });
   await assert.rejects(store.createFund({ name: 'second', payoutDeadline: '2030-01-01T00:00:00Z' }, NOW), /already exists/);
 });
+
+test('fund edits and deletes go through the lock, after queued trades', async () => {
+  const store = await freshStore();
+  const buy = submit(store, 'a', 'buy', 10);
+  // queued behind the buy, so it sees the 10 units held and refuses
+  await assert.rejects(store.removeFund('f1'), /still hold 10 units/);
+  await buy.done;
+  assert.equal((await store.editFund('f1', { name: 'Renamed' }, NOW)).name, 'Renamed');
+  await submit(store, 'a', 'sell', 10).done;
+  await store.removeFund('f1');
+  const s = await store.state();
+  assert.deepEqual(s.funds, []);
+  assert.equal(s.transactions.length, 2, 'history kept after delete');
+});

@@ -46,25 +46,65 @@ export function applyTrade(state, { fundId, investorId, type, units }, now = new
   return next;
 }
 
-// Returns a new state with the fund added (100 units, all unallocated), or throws LedgerError.
-export function addFund(state, { name, payoutDeadline }, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
+// Fund settings shared by create and edit: a unique, non-blank name and a valid payout deadline.
+function fundSettings(state, { name, payoutDeadline }, exceptId) {
   name = typeof name === 'string' ? name.trim() : '';
   if (!name) throw new LedgerError('Fund name is required');
-  if (state.funds.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
+  if (state.funds.some((f) => f.id !== exceptId && f.name.toLowerCase() === name.toLowerCase())) {
     throw new LedgerError(`A fund named ${name} already exists`);
   }
   const deadline = new Date(payoutDeadline);
   if (typeof payoutDeadline !== 'string' || Number.isNaN(deadline.getTime())) {
     throw new LedgerError('Payout deadline must be a valid date');
   }
-  const fund = { name, totalUnits: FUND_UNITS, payoutDeadline: deadline.toISOString() };
-  if (isLockedOut(fund, now, lockoutHours)) {
-    throw new LedgerError(`Payout deadline must be more than ${lockoutHours}h away, or the fund opens already locked`);
-  }
+  return { name, payoutDeadline: deadline.toISOString() };
+}
 
+// A new or moved payout deadline can't land inside the lockout window (it would lock trading immediately).
+function assertDeadlineOpen(settings, now, lockoutHours) {
+  if (isLockedOut(settings, now, lockoutHours)) {
+    throw new LedgerError(`Payout deadline must be more than ${lockoutHours}h away, or trading would lock immediately`);
+  }
+}
+
+const findFund = (state, id) => {
+  const fund = state.funds.find((f) => f.id === id);
+  if (!fund) throw new LedgerError(`Unknown fund: ${id}`);
+  return fund;
+};
+
+// Returns a new state with the fund added (100 units, all unallocated), or throws LedgerError.
+export function addFund(state, input, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
+  const settings = fundSettings(state, input);
+  assertDeadlineOpen(settings, now, lockoutHours);
+
+  // Ids are never reused: a deleted fund's id may still appear in transaction history.
+  const used = new Set([...state.funds.map((f) => f.id), ...state.transactions.map((t) => t.fundId)]);
   let n = state.funds.length + 1;
-  while (state.funds.some((f) => f.id === `f${n}`)) n++;
+  while (used.has(`f${n}`)) n++;
   const next = structuredClone(state);
-  next.funds.push({ id: `f${n}`, ...fund });
+  next.funds.push({ id: `f${n}`, ...settings, totalUnits: FUND_UNITS });
+  return next;
+}
+
+// Edits a fund's name and/or payout deadline. Omitted (or undefined) fields keep their current value.
+export function updateFund(state, id, { name, payoutDeadline }, now = new Date(), lockoutHours = LOCKOUT_HOURS) {
+  const current = findFund(state, id);
+  const settings = fundSettings(state, { name: name ?? current.name, payoutDeadline: payoutDeadline ?? current.payoutDeadline }, id);
+  const moved = new Date(settings.payoutDeadline).getTime() !== new Date(current.payoutDeadline).getTime();
+  if (moved) assertDeadlineOpen(settings, now, lockoutHours);
+  const next = structuredClone(state);
+  next.funds = next.funds.map((f) => (f.id === id ? { ...f, ...settings } : f));
+  return next;
+}
+
+// Removes a fund nobody holds units in. Its transactions stay in the history.
+export function deleteFund(state, id) {
+  const fund = findFund(state, id);
+  const held = fund.totalUnits - unitsAvailable(state, fund);
+  if (held > 0) throw new LedgerError(`Can't delete ${fund.name}: investors still hold ${held} units. They must sell first`);
+  const next = structuredClone(state);
+  next.funds = next.funds.filter((f) => f.id !== id);
+  delete next.holdings[id];
   return next;
 }
